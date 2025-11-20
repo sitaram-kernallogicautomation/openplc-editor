@@ -1,10 +1,10 @@
 {
-  "name": "open-plc-editor",
-  "description": "OpenPLC Editor - IDE capable of creating programs for the OpenPLC Runtime",
+  "name": "Kern-Edge-studio",
+  "description": "PLC editor for IEC6113-3 programming languages",
   "version": "4.0.6-beta",
   "license": "MIT",
   "author": {
-    "name": "Autonomy Logic"
+    "name": "Kernallogic Automation"
   },
   "main": "./configs/dll/main.bundle.dev.js",
   "scripts": {
@@ -17,6 +17,7 @@
     "format": "cross-env NODE_ENV=development prettier --write \"./src/**/*.{ts,tsx}\"",
     "postinstall": "ts-node scripts/check-native-dep.js && electron-builder install-app-deps && npm run build:dll",
     "package": "ts-node scripts/clean.js dist && npm run build && electron-builder build --publish never && npm run build:dll",
+    "package:win": "ts-node scripts/clean.js dist && npm run build && electron-builder build --win --x64 --publish never && npm run build:dll",
     "rebuild": "electron-rebuild --parallel --types prod,dev,optional --module-dir release/app",
     "prestart": "cross-env NODE_ENV=development TS_NODE_TRANSPILE_ONLY=true webpack --config ./configs/webpack/webpack.config.main.dev.ts",
     "start:dev": "ts-node scripts/check-port-in-use.js && npm run prestart && npm run start:renderer",
