@@ -411,6 +411,56 @@ class CompilerModule {
     })
   }
 
+  async handleGenerateOPCUAVariablesCSV(
+    sourceTargetFolderPath: string,
+    handleOutputData: (chunk: Buffer | string, logLevel?: 'info' | 'error') => void,
+  ) {
+    try {
+      const stPath = join(sourceTargetFolderPath, 'program.st')
+      const csvPath = join(sourceTargetFolderPath, 'OPCUA_VARIABLES.csv')
+
+      const stContentRaw = await readFile(stPath, 'utf-8')
+
+      // Remove comments: single-line //... and block (* ... *)
+      const stContent = stContentRaw.replace(/\(\*[\s\S]*?\*\)/g, '').replace(/\/\/.*$/gm, '')
+
+      // Collect declarations within any VAR ... END_VAR block
+      const blocks = stContent.match(/\bVAR\b[\s\S]*?\bEND_VAR\b/gi) || []
+
+      type Row = { name: string; location: string; datatype: string }
+      const rows: Row[] = []
+
+      const declRegex = /^\s*([A-Za-z][A-Za-z0-9_]*)\s+AT\s+(%[^\s:;]+)\s*:\s*([^;]+);/i
+
+      for (const block of blocks) {
+        const lines = block.split(/\r?\n/)
+        for (const line of lines) {
+          const m = line.match(declRegex)
+          if (!m) continue
+          const name = m[1]
+          if (name.startsWith('_')) continue
+          const location = m[2]
+          const rawDatatype = m[3].trim()
+          // keep only the type, drop initializer like ':= 6'
+          const datatype = rawDatatype.split(':=')[0].trim()
+          rows.push({ name, location, datatype })
+        }
+      }
+
+      // Write CSV
+      const header = 'name,location,datatype\n'
+      const body = rows.map((r) => `${r.name},${r.location},${r.datatype}`).join('\n')
+      await writeFile(csvPath, header + body, 'utf-8')
+      handleOutputData(`OPCUA variables CSV generated at: ${csvPath}`, 'info')
+      return { success: true as const }
+    } catch (error) {
+      const err = error as Error
+      const details = err && err.stack ? `\nStack: ${err.stack}` : ''
+      handleOutputData(`Failed to generate OPCUA_VARIABLES.csv: ${err?.message ?? String(error)}${details}`, 'error')
+      return { success: false as const }
+    }
+  }
+
   async handleTranspileSTtoC(
     generatedSTFilePath: string,
     handleOutputData: (chunk: Buffer | string, logLevel?: 'info' | 'error') => void,
@@ -1303,6 +1353,15 @@ class CompilerModule {
       })
       _mainProcessPort.close()
       return
+    }
+
+    // Step 3.1: Generate OPCUA_VARIABLES.csv from ST
+    try {
+      await this.handleGenerateOPCUAVariablesCSV(sourceTargetFolderPath, (data, logLevel) => {
+        _mainProcessPort.postMessage({ logLevel, message: data })
+      })
+    } catch {
+      // Non-fatal; continue compilation
     }
 
     // -- Copy static files --
